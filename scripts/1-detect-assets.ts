@@ -8,7 +8,7 @@
  *   npx ts-node scripts/detect-tileset-assets.ts assets/office_tileset_16x16.png
  */
 
-import { readFileSync, writeFileSync } from 'fs'
+import { readFileSync, writeFileSync, mkdirSync } from 'fs'
 import { PNG } from 'pngjs'
 
 interface Pixel {
@@ -245,6 +245,7 @@ const output: DetectionOutput = {
 }
 
 const outputPath = './scripts/.tileset-working/tileset-detection-output.json'
+mkdirSync('./scripts/.tileset-working', { recursive: true })
 writeFileSync(outputPath, JSON.stringify(output, null, 2))
 
 console.log(`\n✅ Detection complete!`)
