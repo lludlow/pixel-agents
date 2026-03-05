@@ -73,7 +73,7 @@ function main(): void {
 	const webviewDir = path.join(distDir, 'webview');
 
 	const orchestrator = new CliOrchestrator({ distDir });
-	const server = createServer(webviewDir, orchestrator);
+	const server = createServer(webviewDir, (ws) => orchestrator.addClient(ws));
 
 	server.listen(port, () => {
 		const url = `http://localhost:${port}`;
