@@ -5,6 +5,8 @@ const path = require("path");
 const production = process.argv.includes('--production');
 const watch = process.argv.includes('--watch');
 const cliBuild = process.argv.includes('--cli');
+const clientBuild = process.argv.includes('--client');
+const serverBuild = process.argv.includes('--server');
 
 /**
  * Copy assets folder to dist/assets
@@ -111,8 +113,77 @@ async function buildCli() {
 	}
 }
 
+async function buildClient() {
+	console.log('Building Client...');
+	const ctx = await esbuild.context({
+		entryPoints: ['cli/clientMain.ts'],
+		bundle: true,
+		format: 'cjs',
+		minify: production,
+		sourcemap: !production,
+		sourcesContent: false,
+		platform: 'node',
+		outfile: 'dist/client.js',
+		alias: {
+			'vscode': './cli/vscode-stub.ts',
+		},
+		banner: {
+			js: '#!/usr/bin/env node',
+		},
+		logLevel: 'silent',
+		plugins: [esbuildProblemMatcherPlugin],
+	});
+	if (watch) {
+		await ctx.watch();
+	} else {
+		await ctx.rebuild();
+		await ctx.dispose();
+		try {
+			fs.chmodSync(path.join(__dirname, 'dist', 'client.js'), '755');
+		} catch { /* ignore on Windows */ }
+		console.log('✓ Client built → dist/client.js');
+	}
+}
+
+async function buildServer() {
+	console.log('Building Server...');
+	const ctx = await esbuild.context({
+		entryPoints: ['cli/serverMain.ts'],
+		bundle: true,
+		format: 'cjs',
+		minify: production,
+		sourcemap: !production,
+		sourcesContent: false,
+		platform: 'node',
+		outfile: 'dist/server.js',
+		alias: {
+			'vscode': './cli/vscode-stub.ts',
+		},
+		banner: {
+			js: '#!/usr/bin/env node',
+		},
+		logLevel: 'silent',
+		plugins: [esbuildProblemMatcherPlugin],
+	});
+	if (watch) {
+		await ctx.watch();
+	} else {
+		await ctx.rebuild();
+		await ctx.dispose();
+		copyAssets();
+		try {
+			fs.chmodSync(path.join(__dirname, 'dist', 'server.js'), '755');
+		} catch { /* ignore on Windows */ }
+		console.log('✓ Server built → dist/server.js');
+	}
+}
+
 async function main() {
-	if (cliBuild) {
+	if (clientBuild) {
+		await buildClient();
+	} else if (serverBuild) {
+		await buildServer();
+	} else if (cliBuild) {
 		await buildCli();
 	} else {
 		await buildExtension();

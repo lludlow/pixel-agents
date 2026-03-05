@@ -1,15 +1,16 @@
 /**
  * HTTP + WebSocket Server for Pixel Agents CLI
  *
- * Serves static files from dist/webview/ and handles WebSocket connections on /ws.
- * No Express needed — plain Node.js http.createServer (~60 lines).
+ * Serves static files from dist/webview/ and handles WebSocket connections.
+ * /ws — browser viewers
+ * /api — machine clients (optional, for multi-user mode)
  */
 
 import * as http from 'http';
 import * as fs from 'fs';
 import * as path from 'path';
 import { WebSocketServer } from 'ws';
-import type { CliOrchestrator } from './cliOrchestrator.js';
+import type { WebSocket } from 'ws';
 
 const MIME_TYPES: Record<string, string> = {
 	'.html': 'text/html',
@@ -30,7 +31,8 @@ const MIME_TYPES: Record<string, string> = {
 
 export function createServer(
 	webviewDir: string,
-	orchestrator: CliOrchestrator,
+	onViewerConnect: (ws: WebSocket) => void,
+	onClientConnect?: (ws: WebSocket) => void,
 ): http.Server {
 	const server = http.createServer((req, res) => {
 		let urlPath = req.url?.split('?')[0] || '/';
@@ -59,14 +61,42 @@ export function createServer(
 		});
 	});
 
-	// WebSocket server on /ws path
-	const wss = new WebSocketServer({ server, path: '/ws' });
-	wss.on('connection', (ws) => {
-		console.log('[CLI] WebSocket client connected');
-		orchestrator.addClient(ws);
+	// Use noServer mode for proper path-based routing of multiple WSS
+	const viewerWss = new WebSocketServer({ noServer: true });
+	viewerWss.on('connection', (ws) => {
+		console.log('[Server] Browser viewer connected');
+		onViewerConnect(ws);
 		ws.on('close', () => {
-			console.log('[CLI] WebSocket client disconnected');
+			console.log('[Server] Browser viewer disconnected');
 		});
+	});
+
+	let clientWss: WebSocketServer | null = null;
+	if (onClientConnect) {
+		clientWss = new WebSocketServer({ noServer: true });
+		clientWss.on('connection', (ws) => {
+			console.log('[Server] Machine client connected');
+			onClientConnect(ws);
+			ws.on('close', () => {
+				console.log('[Server] Machine client disconnected');
+			});
+		});
+	}
+
+	server.on('upgrade', (request, socket, head) => {
+		const pathname = request.url?.split('?')[0] || '/';
+
+		if (pathname === '/ws') {
+			viewerWss.handleUpgrade(request, socket, head, (ws) => {
+				viewerWss.emit('connection', ws, request);
+			});
+		} else if (pathname === '/api' && clientWss) {
+			clientWss.handleUpgrade(request, socket, head, (ws) => {
+				clientWss.emit('connection', ws, request);
+			});
+		} else {
+			socket.destroy();
+		}
 	});
 
 	return server;
