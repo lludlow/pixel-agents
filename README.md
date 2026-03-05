@@ -79,6 +79,54 @@ Fair warning: the import pipeline is not exactly straightforward — the out-of-
 
 The extension will still work without the tileset — you'll get the default characters and basic layout, but the full furniture catalog requires the imported assets.
 
+## Standalone CLI
+
+Run Pixel Agents in a browser without VS Code:
+
+```bash
+npm run build:cli && npm run build:webview
+npx pixel-agents [--port 7842]
+```
+
+This opens the pixel art office in your browser and auto-detects running Claude Code sessions.
+
+## Multi-User Mode
+
+Share a single Pixel Agents office across your whole team. Each person's Claude Code agents appear as characters in one shared browser view.
+
+### Setup
+
+```bash
+# Build all components
+npm run build:client && npm run build:server && npm run build:webview
+```
+
+### Start the server (one machine)
+
+```bash
+npx pixel-agents-server [--port 7842] [--token <secret>]
+```
+
+This serves the webview and relays agent events from connected clients to all browser viewers.
+
+### Connect clients (each team member's machine)
+
+```bash
+npx pixel-agents-client --server ws://<server-host>:7842 --user <name> [--token <secret>]
+```
+
+The client is a lightweight headless process that scans for local Claude Code sessions and publishes agent events upstream. No JSONL files leave your machine — only lightweight state events are sent.
+
+### How it works
+
+- Each client watches `~/.claude/projects/` for active JSONL transcript files
+- Agent events (tool start/done, status changes, permission bubbles) are relayed to the server
+- The server assigns global IDs and broadcasts to all browser viewers using the same protocol as the standalone CLI
+- Characters show ownership: `"Alice - project-name"`
+- Auth is optional via `--token` — if set on the server, all clients must provide the same token
+- Clients auto-reconnect with exponential backoff and resync their agents on reconnect
+- Stale agents (no JSONL activity for 60s) are automatically removed
+
 ## How It Works
 
 Pixel Agents watches Claude Code's JSONL transcript files to track what each agent is doing. When an agent uses a tool (like writing a file or running a command), the extension detects it and updates the character's animation accordingly. No modifications to Claude Code are needed — it's purely observational.

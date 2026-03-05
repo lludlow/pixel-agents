@@ -61,6 +61,21 @@ webview-ui/src/               — React + TypeScript (Vite)
       OfficeCanvas.tsx        — Canvas, resize, DPR, mouse hit-testing, edit interactions, drag-to-move
       ToolOverlay.tsx          — Activity status label above hovered/selected character + close button
 
+cli/                          — Standalone & multi-user CLI executables
+  main.ts                     — Standalone CLI entry: pixel-agents [--port]
+  cliOrchestrator.ts          — WebSocket-based webview shim, asset loading, session scanning
+  server.ts                   — HTTP static files + dual WS endpoints (/ws viewers, /api clients)
+  sessionScanner.ts           — Polls ~/.claude/projects/ for new JSONL files
+  persistence.ts              — JSON file storage for seats.json, settings.json
+  vscode-stub.ts              — Minimal vscode module shim for bundling
+  relayProtocol.ts            — Wire protocol types for client↔server relay messages
+  upstreamConnection.ts       — Client→Server WS with auto-reconnect + message queue
+  clientOrchestrator.ts       — Headless scanner that publishes relay events upstream
+  clientMain.ts               — Client entry: pixel-agents-client --server --user [--token]
+  agentRegistry.ts            — Server-side (userId,localId)→globalId mapping + state tracking
+  serverOrchestrator.ts       — Server hub: browser assets/layout + client relay broadcasting
+  serverMain.ts               — Server entry: pixel-agents-server [--port] [--token]
+
 scripts/                      — 7-stage asset extraction pipeline
   0-import-tileset.ts         — Interactive CLI wrapper
   1-detect-assets.ts          — Flood-fill asset detection
@@ -180,6 +195,26 @@ Toggle via "Layout" button. Tools: SELECT (default), Floor paint, Wall paint, Er
 npm install && cd webview-ui && npm install && cd .. && npm run build
 ```
 Build: type-check → lint → esbuild (extension) → vite (webview). F5 for Extension Dev Host.
+
+**CLI builds**: `npm run build:cli` (standalone), `npm run build:client` (multi-user client), `npm run build:server` (multi-user server). Each produces a shebang'd JS file in `dist/`.
+
+## Multi-User Mode
+
+Three executables: `pixel-agents` (standalone, unchanged), `pixel-agents-client` (headless relay), `pixel-agents-server` (shared hub).
+
+**Architecture**: Clients scan local JSONL files and publish lightweight relay events upstream. Server maps `(userId, localId)` → `globalId`, maintains agent registry for late-joining browsers, broadcasts standard webview protocol to all viewers. No JSONL files leave the user's machine.
+
+**Relay protocol** (`relayProtocol.ts`): `hello` (auth), `relay:agentCreated/Closed`, `relay:agentToolStart/Done/Clear`, `relay:agentStatus`, `relay:agentToolPermission/PermissionClear`, `relay:subagentToolStart/Done/Clear/Permission`.
+
+**Server dual WS**: `server.ts` uses `noServer` mode with manual `upgrade` handler to route `/ws` (browsers) and `/api` (clients) to separate `WebSocketServer` instances. Existing standalone CLI passes only `onViewerConnect` — no `/api` endpoint.
+
+**Client reconnect**: Exponential backoff (1s→30s). On reconnect, resends `relay:agentCreated` + current tool/waiting/permission state for all active agents. Staleness detection: 30s interval, 60s threshold → `relay:agentClosed`.
+
+**Auth**: Optional `--token` on both server and client. Server validates token in `hello` message; rejects with WS close code 4001.
+
+**Agent registry** (`agentRegistry.ts`): Incrementing `globalId` counter. `getAllAgentsSnapshot()` returns full state for `existingAgents` message. State update methods maintain snapshot accuracy for tool starts/completions/permissions. `unregisterUser()` returns removed globalIds for broadcast.
+
+**Folder names**: Server prefixes `"displayName - folderName"` so browsers show agent ownership.
 
 ## TypeScript Constraints
 

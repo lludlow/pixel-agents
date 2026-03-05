@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Features
+
+- **Standalone CLI mode** — Run Pixel Agents in a browser without VS Code via `pixel-agents [--port]`. Auto-detects running Claude Code sessions.
+- **Multi-user mode** — Share a Pixel Agents office across teams with two new executables:
+  - `pixel-agents-server [--port] [--token]` — serves the webview and relays agent events from multiple client machines to all browser viewers
+  - `pixel-agents-client --server <url> --user <name> [--token]` — lightweight headless process that scans local Claude Code sessions and publishes events upstream
+  - Token-based authentication, auto-reconnect with exponential backoff, staleness detection, and server-side agent registry for late-joining browsers
+
 ## v1.0.2
 
 ### Bug Fixes
